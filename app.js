@@ -131,6 +131,81 @@ function say(text) {
   speechSynthesis.speak(utterance);
 }
 
+function handleLocalCommand(question) {
+  const q = question.toLowerCase().trim();
+
+  // Time
+  if (
+    q.includes("time") ||
+    q.includes("কটা বাজে") ||
+    q.includes("সময় বল") ||
+    q.includes("وقت کیا ہے")
+  ) {
+    return "এখন সময় " + new Date().toLocaleTimeString(
+      "en-IN",
+      { hour: "numeric", minute: "2-digit" }
+    );
+  }
+
+  // Date
+  if (
+    q.includes("date") ||
+    q.includes("আজ কত তারিখ") ||
+    q.includes("আজকের তারিখ") ||
+    q.includes("تاریخ")
+  ) {
+    return "আজকের তারিখ " + new Date().toLocaleDateString(
+      "en-IN",
+      {
+        weekday: "long",
+        year: "numeric",
+        month: "long",
+        day: "numeric"
+      }
+    );
+  }
+
+  // Open websites
+  const websites = [
+    { words: ["open youtube", "ইউটিউব খোলো"], url: "https://www.youtube.com" },
+    { words: ["open google", "গুগল খোলো"], url: "https://www.google.com" },
+    { words: ["open whatsapp", "হোয়াটসঅ্যাপ খোলো"], url: "https://web.whatsapp.com" },
+    { words: ["open facebook", "ফেসবুক খোলো"], url: "https://www.facebook.com" },
+    { words: ["open instagram", "ইনস্টাগ্রাম খোলো"], url: "https://www.instagram.com" }
+  ];
+
+  for (const site of websites) {
+    if (site.words.some(word => q.includes(word))) {
+      window.open(site.url, "_blank");
+      return "Opening now, Sir.";
+    }
+  }
+
+  // Google search
+  const searchPrefixes = [
+    "search for ",
+    "google search ",
+    "সার্চ কর ",
+    "খুঁজে দাও "
+  ];
+
+  for (const prefix of searchPrefixes) {
+    if (q.startsWith(prefix)) {
+      const searchText = question.slice(prefix.length).trim();
+      if (searchText) {
+        window.open(
+          "https://www.google.com/search?q=" +
+          encodeURIComponent(searchText),
+          "_blank"
+        );
+        return "Searching Google now, Sir.";
+      }
+    }
+  }
+
+  return null;
+}
+
 // GEMINI BACKEND
 async function askJarvis(question) {
   const endpoint = $("api").value.trim();
@@ -200,7 +275,8 @@ async function submit(text) {
   $("send").disabled = true;
 
   try {
-    const answer = await askJarvis(question);
+    const localAnswer = handleLocalCommand(question);
+const answer = localAnswer || await askJarvis(question);
 
     addMessage(answer, "bot");
     say(answer);
