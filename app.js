@@ -5,6 +5,10 @@ const messages = $("messages");
 const statusEl = $("status");
 
 let recognition = null;
+let keepListening = false;
+let isListening = false;
+let isBusy = false;
+let restartTimer = null;
 
 const langCodes = {
   "বাংলা": "bn-IN",
@@ -12,6 +16,10 @@ const langCodes = {
   "اردو": "ur-PK",
   "العربية": "ar-SA"
 };
+
+function selectedLanguage() {
+  return langCodes[$("language").value] || "en-IN";
+}
 
 function addMessage(text, who) {
   const el = document.createElement("div");
@@ -21,33 +29,68 @@ function addMessage(text, who) {
   messages.scrollTop = messages.scrollHeight;
 }
 
+function stopRecognition(abort = false) {
+  clearTimeout(restartTimer);
+
+  if (!recognition) return;
+
+  try {
+    if (abort) {
+      recognition.abort();
+    } else {
+      recognition.stop();
+    }
+  } catch (error) {
+    console.log("Recognition stop:", error);
+  }
+}
+
+function scheduleListening(delay = 700) {
+  clearTimeout(restartTimer);
+
+  if (!keepListening || isBusy) return;
+
+  restartTimer = setTimeout(() => {
+    startRecognition();
+  }, delay);
+}
+
+// TEXT TO SPEECH
 function say(text) {
   if (!("speechSynthesis" in window)) {
     statusEl.textContent = "Voice output unavailable.";
+    isBusy = false;
+    scheduleListening();
     return;
   }
 
   speechSynthesis.cancel();
 
   const utterance = new SpeechSynthesisUtterance(text);
-  utterance.lang = langCodes[$("language").value] || "en-IN";
+  utterance.lang = selectedLanguage();
   utterance.rate = 0.95;
+  utterance.pitch = 1;
 
   utterance.onstart = () => {
     statusEl.textContent = "Jarvis is speaking...";
   };
 
   utterance.onend = () => {
+    isBusy = false;
     statusEl.textContent = "Ready, Sir.";
+    scheduleListening(700);
   };
 
   utterance.onerror = () => {
+    isBusy = false;
     statusEl.textContent = "Voice output error.";
+    scheduleListening(1000);
   };
 
   speechSynthesis.speak(utterance);
 }
 
+// GEMINI BACKEND
 async function askJarvis(question) {
   const endpoint = $("api").value.trim();
 
@@ -70,15 +113,21 @@ async function askJarvis(question) {
     const raw = await response.text();
 
     let data;
+
     try {
       data = JSON.parse(raw);
     } catch {
-      return "SERVER ERROR " + response.status + ": Invalid server response.";
+      return "SERVER ERROR " + response.status +
+        ": Invalid server response.";
     }
 
     if (!response.ok) {
       return "SERVER ERROR " + response.status +
-        ": " + (data.details || data.error || "Unknown error");
+        ": " + (
+          data.details ||
+          data.error ||
+          "Unknown error"
+        );
     }
 
     return data.reply ||
@@ -90,10 +139,17 @@ async function askJarvis(question) {
   }
 }
 
+// SEND MESSAGE
 async function submit(text) {
-  const question = (text || $("prompt").value).trim();
+  const question = (
+    typeof text === "string" ? text : $("prompt").value
+  ).trim();
 
-  if (!question) return;
+  if (!question || isBusy) return;
+
+  isBusy = true;
+
+  stopRecognition(false);
 
   $("prompt").value = "";
   addMessage(question, "user");
@@ -103,27 +159,34 @@ async function submit(text) {
 
   try {
     const answer = await askJarvis(question);
+
     addMessage(answer, "bot");
     say(answer);
+
   } catch (error) {
-    addMessage("Error: " + error.message, "bot");
-    statusEl.textContent = "Something went wrong.";
+    const message = "ERROR: " + error.message;
+    addMessage(message, "bot");
+    say(message);
+
   } finally {
     $("send").disabled = false;
   }
 }
 
-// Send button
-$("send").addEventListener("click", () => submit());
+// SEND BUTTON
+$("send").addEventListener("click", () => {
+  submit();
+});
 
-// Enter key
+// ENTER KEY
 $("prompt").addEventListener("keydown", event => {
   if (event.key === "Enter") {
+    event.preventDefault();
     submit();
   }
 });
 
-// Save backend URL
+// SAVE BACKEND URL
 $("save").addEventListener("click", () => {
   const url = $("api").value.trim();
 
@@ -136,70 +199,111 @@ $("save").addEventListener("click", () => {
   statusEl.textContent = "Backend URL saved successfully.";
 });
 
-// Load saved URL
-$("api").value = localStorage.getItem("jarvis_api") || "";
+// LOAD SAVED URL
+const savedURL = localStorage.getItem("jarvis_api");
 
-// Microphone
-$("mic").addEventListener("click", () => {
+if (savedURL) {
+  $("api").value = savedURL;
+}
+
+// START VOICE RECOGNITION
+function startRecognition() {
+  if (!keepListening || isBusy || isListening) return;
+
   const SpeechRecognition =
     window.SpeechRecognition ||
     window.webkitSpeechRecognition;
 
   if (!SpeechRecognition) {
     statusEl.textContent =
-      "Speech recognition is not supported. Try Chrome.";
+      "Speech recognition is not supported. Use Chrome.";
+
+    keepListening = false;
     return;
   }
 
-  if (recognition) {
-    recognition.abort();
-  }
-
   recognition = new SpeechRecognition();
-  recognition.lang = langCodes[$("language").value] || "en-IN";
+
+  recognition.lang = selectedLanguage();
   recognition.continuous = false;
   recognition.interimResults = false;
+  recognition.maxAlternatives = 1;
 
   recognition.onstart = () => {
-    statusEl.textContent = "Listening...";
+    isListening = true;
+    statusEl.textContent = "Listening... Speak now.";
   };
 
   recognition.onresult = event => {
-    const heard = event.results[0][0].transcript;
-    submit(heard);
+    const heard = event.results[0][0].transcript.trim();
+
+    if (heard) {
+      submit(heard);
+    }
   };
 
   recognition.onerror = event => {
-    statusEl.textContent = "Voice input error: " + event.error;
+    isListening = false;
+
+    if (event.error === "not-allowed" ||
+        event.error === "service-not-allowed") {
+      keepListening = false;
+      statusEl.textContent = "Microphone permission denied.";
+      return;
+    }
+
+    if (event.error !== "no-speech" &&
+        event.error !== "aborted") {
+      statusEl.textContent = "Voice error: " + event.error;
+    }
   };
 
   recognition.onend = () => {
-    if (statusEl.textContent === "Listening...") {
-      statusEl.textContent = "Ready, Sir.";
+    isListening = false;
+
+    if (keepListening && !isBusy) {
+      scheduleListening(700);
     }
   };
 
   try {
     recognition.start();
   } catch (error) {
+    isListening = false;
     statusEl.textContent = "Microphone error: " + error.message;
+    scheduleListening(1500);
   }
+}
+
+// SPEAK BUTTON: HANDS-FREE ON/OFF
+$("mic").addEventListener("click", () => {
+  if (keepListening) {
+    keepListening = false;
+    stopRecognition(true);
+    statusEl.textContent = "Hands-Free mode stopped.";
+    return;
+  }
+
+  keepListening = true;
+  statusEl.textContent = "Starting microphone...";
+  startRecognition();
 });
 
-// Stop voice
+// STOP EVERYTHING
 $("stop").addEventListener("click", () => {
-  if (recognition) {
-    recognition.abort();
-  }
+  keepListening = false;
+  isBusy = false;
+
+  stopRecognition(true);
 
   if ("speechSynthesis" in window) {
     speechSynthesis.cancel();
   }
 
-  statusEl.textContent = "Voice stopped.";
+  statusEl.textContent = "Voice assistant stopped.";
 });
 
-// Service worker
+// SERVICE WORKER
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("./sw.js")
@@ -208,3 +312,5 @@ if ("serviceWorker" in navigator) {
       });
   });
 }
+
+console.log("HASAN JARVIS AI initialized successfully.");
