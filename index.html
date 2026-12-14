@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#07111f">
+  <meta name="description" content="HASAN JARVIS AI personal voice assistant">
+  <link rel="manifest" href="manifest.json">
+  <title>HASAN JARVIS AI</title>
+  <style>
+    :root{color-scheme:dark;--bg:#07111f;--panel:#101f31;--cyan:#4bdcff;--muted:#9db0c4}
+    *{box-sizing:border-box} body{margin:0;background:radial-gradient(circle at 50% 12%,#12334a 0,#07111f 42%,#050b13 100%);color:#eef8ff;font-family:system-ui,Arial,sans-serif;min-height:100vh}
+    .wrap{max-width:720px;margin:auto;padding:22px 16px 30px}.top{display:flex;align-items:center;justify-content:space-between}
+    .brand{font-size:22px;font-weight:800;letter-spacing:1.5px;color:var(--cyan)}.sub{font-size:10px;letter-spacing:2px;color:var(--muted)}
+    .orb-wrap{display:grid;place-items:center;padding:28px 0 18px}.orb{width:172px;height:172px;border-radius:50%;border:1px solid #3edcff88;display:grid;place-items:center;box-shadow:0 0 25px #23cfff55,inset 0 0 30px #23cfff22;position:relative;background:radial-gradient(circle,#16415a 0,#0b2033 55%,#07111f 75%)}
+    .orb:before,.orb:after{content:"";position:absolute;inset:-12px;border:1px solid #4bdcff55;border-radius:50%;animation:pulse 3s infinite}.orb:after{inset:-23px;animation-delay:1.5s}.orb span{font-size:64px;color:var(--cyan);text-shadow:0 0 22px #4bdcff}
+    @keyframes pulse{50%{transform:scale(1.08);opacity:.25}}
+    #status{text-align:center;color:var(--muted);min-height:24px;margin:4px 0 16px}
+    .panel{background:#101f31dd;border:1px solid #28445b;border-radius:18px;padding:14px;margin:12px 0}
+    .row{display:flex;gap:9px;align-items:center}.row>*{min-width:0}
+    select,input,button{font:inherit;border-radius:12px;border:1px solid #34516a;background:#0a1725;color:#effaff;padding:12px}
+    select{width:100%} input{width:100%}button{cursor:pointer;font-weight:650}button.primary{background:#087fa4;border-color:#35d7ff;color:white}button:disabled{opacity:.5}
+    #messages{height:240px;overflow:auto;display:flex;flex-direction:column;gap:9px}
+    .msg{padding:11px 13px;border-radius:13px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}.user{background:#123a50;align-self:flex-end;max-width:90%}.bot{background:#1a293a;align-self:flex-start;max-width:95%}
+    .hint{font-size:12px;color:var(--muted);line-height:1.5}.send{width:52px;flex-shrink:0}
+    .footer{text-align:center;color:#70869c;font-size:11px;margin-top:15px}
+    @media(max-width:420px){.brand{font-size:19px}.orb{width:150px;height:150px}}
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div><div class="brand">HASAN JARVIS</div><div class="sub">PERSONAL AI ASSISTANT</div></div>
+    <div aria-label="online" style="color:#55e6a5">● READY</div>
+  </header>
+  <section class="orb-wrap"><div class="orb"><span>J</span></div></section>
+  <div id="status">Ready, Sir. Select a language and start.</div>
+
+  <section class="panel">
+    <label class="hint" for="language">Conversation language</label>
+    <select id="language">
+      <option value="বাংলা" data-speech="bn-IN">বাংলা</option>
+      <option value="English" data-speech="en-IN">English</option>
+      <option value="اردو" data-speech="ur-PK">اردو</option>
+      <option value="العربية" data-speech="ar-SA">العربية</option>
+    </select>
+  </section>
+
+  <section class="panel">
+    <div class="hint">Conversation</div>
+    <div id="messages"><div class="msg bot">Assalamu Alaikum! I am Hasan Jarvis. My voice interface is ready. Connect an AI server to enable intelligent answers.</div></div>
+    <div class="row" style="margin-top:12px">
+      <input id="prompt" placeholder="Ask Jarvis anything…" autocomplete="off">
+      <button class="primary send" id="send" aria-label="Send">➤</button>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <button class="primary" id="mic" style="flex:1">🎙 Speak</button>
+      <button id="stop" style="flex:1">■ Stop voice</button>
+    </div>
+  </section>
+
+  <section class="panel">
+    <label class="hint" for="api">AI backend HTTPS URL (optional for now)</label>
+    <input id="api" placeholder="https://your-worker.example">
+    <p class="hint">Keep your AI provider API key on a secure server/Worker. Never paste it into this app.</p>
+    <button id="save" style="width:100%">Save backend URL on this device</button>
+  </section>
+  <div class="footer">HASAN JARVIS AI · Mobile-first prototype · v0.1</div>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
