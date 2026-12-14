@@ -8,6 +8,7 @@ let recognition = null;
 let keepListening = false;
 let isListening = false;
 let isBusy = false;
+let awaitingCommand = false;
 let restartTimer = null;
 
 const langCodes = {
@@ -27,6 +28,44 @@ function addMessage(text, who) {
   el.textContent = text;
   messages.appendChild(el);
   messages.scrollTop = messages.scrollHeight;
+}
+
+// WAKE WORD DETECTION
+function detectWakeWord(text) {
+  const value = text
+    .toLowerCase()
+    .trim()
+    .replace(/[.,!?،؛।]/g, " ");
+
+  const wakeWords = [
+    "hey jarvis",
+    "hi jarvis",
+    "ok jarvis",
+    "okay jarvis",
+    "jarvis",
+    "হে জার্ভিস",
+    "এই জার্ভিস",
+    "জার্ভিস",
+    "ও জার্ভিস",
+    "ارے جاروس",
+    "اے جاروس",
+    "جاروس",
+    "يا جارفس"
+  ];
+
+  for (const word of wakeWords) {
+    if (value.startsWith(word)) {
+      return {
+        detected: true,
+        command: value.slice(word.length).trim()
+      };
+    }
+  }
+
+  return {
+    detected: false,
+    command: ""
+  };
 }
 
 function stopRecognition(abort = false) {
@@ -77,7 +116,9 @@ function say(text) {
 
   utterance.onend = () => {
     isBusy = false;
-    statusEl.textContent = "Ready, Sir.";
+    statusEl.textContent = awaitingCommand
+      ? "Listening for your command..."
+      : "Ready, Sir.";
     scheduleListening(700);
   };
 
@@ -147,6 +188,7 @@ async function submit(text) {
 
   if (!question || isBusy) return;
 
+  awaitingCommand = false;
   isBusy = true;
 
   stopRecognition(false);
@@ -231,29 +273,58 @@ function startRecognition() {
 
   recognition.onstart = () => {
     isListening = true;
-    statusEl.textContent = "Listening... Speak now.";
+    statusEl.textContent = awaitingCommand
+      ? "Listening for your command..."
+      : "Say Hey Jarvis to wake me up.";
   };
 
   recognition.onresult = event => {
     const heard = event.results[0][0].transcript.trim();
 
-    if (heard) {
+    if (!heard) return;
+
+    // After wake word, accept the next spoken command
+    if (awaitingCommand) {
+      awaitingCommand = false;
       submit(heard);
+      return;
     }
+
+    const wake = detectWakeWord(heard);
+
+    // Ignore speech without the wake word
+    if (!wake.detected) {
+      statusEl.textContent = "Say Hey Jarvis to wake me up.";
+      return;
+    }
+
+    // Wake word followed by a command
+    if (wake.command) {
+      submit(wake.command);
+      return;
+    }
+
+    // Wake word only: wait for the command
+    awaitingCommand = true;
+    say("Yes, I am listening. How can I help you?");
   };
 
   recognition.onerror = event => {
     isListening = false;
 
-    if (event.error === "not-allowed" ||
-        event.error === "service-not-allowed") {
+    if (
+      event.error === "not-allowed" ||
+      event.error === "service-not-allowed"
+    ) {
       keepListening = false;
       statusEl.textContent = "Microphone permission denied.";
       return;
     }
 
-    if (event.error !== "no-speech" &&
-        event.error !== "aborted") {
+    if (
+      event.error !== "no-speech" &&
+      event.error !== "aborted"
+    ) {
       statusEl.textContent = "Voice error: " + event.error;
     }
   };
@@ -275,16 +346,18 @@ function startRecognition() {
   }
 }
 
-// SPEAK BUTTON: HANDS-FREE ON/OFF
+// HANDS-FREE + WAKE WORD ON/OFF
 $("mic").addEventListener("click", () => {
   if (keepListening) {
     keepListening = false;
+    awaitingCommand = false;
     stopRecognition(true);
     statusEl.textContent = "Hands-Free mode stopped.";
     return;
   }
 
   keepListening = true;
+  awaitingCommand = false;
   statusEl.textContent = "Starting microphone...";
   startRecognition();
 });
@@ -292,6 +365,7 @@ $("mic").addEventListener("click", () => {
 // STOP EVERYTHING
 $("stop").addEventListener("click", () => {
   keepListening = false;
+  awaitingCommand = false;
   isBusy = false;
 
   stopRecognition(true);
